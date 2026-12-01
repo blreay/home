@@ -185,6 +185,61 @@ function my_install_platform {
     return 0
 }
 
+## 收尾报告: 枚举 PATH 上全部 codex, 逐份标注是否本次升级安装的那份.
+## 机器上可能有多个 npm global prefix(如 ~/.npm-global 与 nvm 各一份),
+## PATH 顺序靠前的旧 codex 会让「脚本报成功但 codex --version 仍是旧版、
+## 反复提示升级」, 因此升级完成后要把每份的下落告知清楚.
+function my_report_path_codex {
+    typeset installed_bin="" line="" bin="" ver="" prefix="" seen=""
+    typeset -a bins=()
+
+    installed_bin="$(my_codex_bin)"
+
+    ## type -ap 按 PATH 顺序列出全部 codex, 去重(PATH 里可能有重复目录)
+    while IFS= read -r line; do
+        [[ -n "${line}" ]] || continue
+        [[ "${seen}" == *"|${line}|"* ]] && continue
+        seen="${seen}|${line}|"
+        bins+=("${line}")
+    done < <(type -ap codex 2>/dev/null)
+
+    if [[ ${#bins[@]} -eq 0 ]]; then
+        WARN "PATH 上找不到任何 codex, 本次升级未生效! PATH 需包含 $(dirname "${installed_bin}")"
+        return 0
+    fi
+
+    ## 按顺序去重后只剩本次安装的这一份才算干净
+    if [[ ${#bins[@]} -eq 1 && "${bins[0]}" == "${installed_bin}" ]]; then
+        MSG "PATH 上只有一份 codex: ${bins[0]} ($(my_codex_ver)), 即本次升级安装的, 无遗留副本"
+        return 0
+    fi
+
+    if [[ ${#bins[@]} -eq 1 ]]; then
+        WARN "PATH 上仅有的 codex 是 [${bins[0]}] ($("${bins[0]}" --version 2>/dev/null || echo 不可用)), 不是本次升级安装的 [${installed_bin}]!"
+        WARN "请把 $(dirname "${installed_bin}") 排到 PATH 中 $(dirname "${bins[0]}") 之前, 或删掉 ${bins[0]}"
+        return 0
+    fi
+
+    WARN "PATH 上共发现 ${#bins[@]} 份 codex, 只有 1 份是本次升级安装的, 逐份明细:"
+    for bin in "${bins[@]}"; do
+        ver="$("${bin}" --version 2>/dev/null | tail -1)"
+        [[ -z "${ver}" ]] && ver="不可执行"
+        if [[ "${bin}" == "${installed_bin}" ]]; then
+            MSG "  [已升级] ${bin} -> ${ver} (本次升级安装的, npm prefix -g)"
+        else
+            WARN "  [未升级] ${bin} -> ${ver}"
+            prefix="$(dirname "$(dirname "${bin}")")"
+            if [[ -d "${prefix}/lib/node_modules/${g_pkg}" ]]; then
+                WARN "            该旧副本卸载: npm uninstall --prefix ${prefix} -g ${g_pkg}"
+            else
+                WARN "            该副本不在 npm prefix -g 下, 非 npm 安装, 请按其来源(系统包/手动拷贝)自行删除 ${bin}"
+            fi
+        fi
+    done
+    WARN "shell 实际执行的是 PATH 最靠前的 [${bins[0]}]; 若它是[未升级]副本, codex --version 仍显示旧版并反复提示升级, 请先按上面命令清理, 再 hash -r 刷新命令缓存"
+    return 0
+}
+
 ######## write your own logic #####################
 function my_entry {
     typeset version="${1:-latest}"
@@ -289,6 +344,10 @@ function my_entry {
 
     MSG "== 4/4 安装完成 =="
     MSG "已装版本: $(my_codex_vernum) (目标 ${target_ver}, 官方 latest ${official_latest:-未知})"
+
+    ## PATH 上可能有多份 codex(多个 npm global prefix 的遗留副本),
+    ## 逐份告知: 哪份是本次升级的、哪份是没升级的旧副本、shell 实际会跑哪份
+    my_report_path_codex
     return 0
 }
 
