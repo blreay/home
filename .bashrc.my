@@ -116,6 +116,8 @@ function my_sync_skill {
   for i in $HOME/skills/*; do ln -svnf $i $HOME/.codefuse/engine/cc/skills/; done
   mkdir -p $HOME/.claude/skills
   for i in $HOME/skills/*; do ln -svnf $i $HOME/.claude/skills/; done
+  mkdir -p $HOME/.agents/skills
+  for i in $HOME/skills/*; do ln -svnf $i $HOME/.agents/skills/; done
 }
 
 OS=$(uname -s)
