@@ -203,4 +203,14 @@ fi
 echo "${url}" | myyank.sh 2>/dev/null || true
 echo "${url}"
 
-[[ ${view_mode} -eq 1 ]] && url="${prefix}${fullpath}" && echo "${url}"
+# 不要把 `[[ cond ]] && cmd` 当脚本最后一条语句：cond 为假时整条链返回非 0，
+# 脚本便以 1 退出。send 模式下 view_mode 恒为 0，于是每一次成功的 -s 上传都
+# 返回 1，退出码彻底失去判断价值（按退出码写的自动化会把成功误判成失败）。
+if [[ ${view_mode} -eq 1 ]]; then
+    url="${prefix}${fullpath}"
+    echo "${url}"
+fi
+
+# 走到这里说明该做的都做完了：send 模式的上传失败已在上面 `|| exit 1` 拦截，
+# 索引更新是 best-effort（失败只告警）。显式 exit 0，别让最后一条语句定退出码。
+exit 0

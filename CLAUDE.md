@@ -47,7 +47,7 @@ Note: `mytemplate.sh` carries an older, simpler inline copy of these helpers (no
 
 ## Bootstrapping a machine
 
-- `common/sh/mylink.sh` — manage dotfile symlinks and (with `-s`/`-v`/`-m`) share/preview markdown files to a remote `$MYVM` via `scp` + a `bashttpd` markdown viewer, registering them in `~/docs/md_index.md`. Flags: `-v` view, `-s` send, `-f` force overwrite, `-m <machine>` source machine, `-i <index>` which index file.
+- `common/sh/mylink.sh` — publish a markdown file to the AntCode doc repo `zhaoyong.zzy/mydocs` via the GitLab v4 API (`curl`): the file lands at `md/<name>` and a row is inserted into that repo's `md/md_index.md`. **Requires `ANTCODE_SECRET_TOKEN` or `ANTCODE_TOKEN`.** Flags: `-s` send/upload, `-v` also print the local `bashttpd` preview URL, `-f` force-overwrite an existing file, `-m <machine>` source machine for the index row, `-i 1` use `md_index1.md` instead of `md_index.md`, `-d` `set -vx`. Without `-s` it uploads nothing and only prints local preview URLs. Exit status is meaningful: `0` = the upload committed (the index update is best-effort — it warns but still exits 0), non-zero = nothing was published. As of `39b3da8` this script no longer manages dotfile symlinks and no longer uses `scp` or `$MYVM`; `common/sh/mylink2.sh` is an older, smaller variant of the same API uploader. (Sits in this section for historical reasons — it is not part of bootstrapping.)
 - `common/sh/myhomelink.sh` / `common/sh/myinit.sh` — create soft links for core dotfiles (`.bashrc`, `.tmux`, `.vim`, …) and reset/clean the environment.
 - `common/sh/install_*.sh` — run individually to install a given tool.
 
