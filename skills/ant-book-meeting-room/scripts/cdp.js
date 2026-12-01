@@ -37,6 +37,7 @@ function wsCall(wsUrl, method, params, timeout=40000){
   else if(cmd==='title'){ const r=await wsCall(wsUrl,'Runtime.evaluate',{expression:'document.title',returnByValue:true}); console.log(r.result.value); }
   else if(cmd==='targets'){ console.log(JSON.stringify(targets.filter(t=>t.type==='page').map(t=>({id:t.id,url:t.url,title:t.title})),null,2)); }
   else if(cmd==='shot'){ const r=await wsCall(wsUrl,'Page.captureScreenshot',{format:'png'}); fs.writeFileSync(args[0],Buffer.from(r.data,'base64')); console.log('saved '+args[0]); }
+ else if(cmd==='vp'){ const w=+args[0]||1920,h=+args[1]||1080; await wsCall(wsUrl,'Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false}); console.log('viewport '+w+'x'+h); }
   else if(cmd==='mouse'){ const sub=args[0],x=+args[1],y=+args[2],btn=args[3]||'left';
     if(sub==='move') await mouse('mouseMoved',x,y,btn);
     else if(sub==='down') await mouse('mousePressed',x,y,btn);
