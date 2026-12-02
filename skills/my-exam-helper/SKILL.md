@@ -1,3 +1,8 @@
+---
+name: my-exam-helper
+description: Online exam automation via agent-browser. Opens an exam URL with a pre-authenticated browser profile, reads and answers each question, takes screenshots, and submits. Use when the user asks to complete an online exam, e.g. "做试卷", "帮我考试", "exam helper", "做题", "开始考试", or provides an exam URL.
+---
+
 # my-exam-helper
 
 Online exam automation via agent-browser. Opens an exam URL with a pre-authenticated browser profile, reads each question, analyzes and answers it, takes screenshots, and submits.
