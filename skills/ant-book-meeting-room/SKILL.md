@@ -31,6 +31,8 @@ Verified end-to-end: CDP `Input.dispatchMouseEvent` fires `isTrusted=true` event
 
 Copy the profile to a fresh dir first. Reusing the profile in place leaves a stale `DevToolsActivePort` / `Singleton*` lock that stops the debug port from binding.
 
+Before launching, check whether a previous (possibly interrupted) run is still up: `curl -s localhost:9666/json/version`. If it returns JSON, REUSE that instance — its page state, date selection, and profile are intact; just re-verify overlays and login instead of restarting (skips the ~12s cold start). (Verified 2026-12-02: an interrupted turn left Chrome on 9666 with the tour still open.)
+
 ```bash
 CHROME=$(ls -d ~/.agent-browser/browsers/chrome-*/chrome 2>/dev/null | head -1)
 DEST=/tmp/abprofile_$(date +%s)
@@ -71,7 +73,7 @@ node scripts/cdp.js vp 1920 1080   # Emulation.setDeviceMetricsOverride; re-meas
 4. **Pick a free room+slot** for the requested time (see Availability). Confirm the floor selector shows the target floor (e.g. 东塔 / 16F). When changing the floor via the dropdown, the dropdown can stay open after clicking the option even though the option is marked selected — click an empty area (e.g. 960,900) and verify no `.ant-select-open` remains before touching the grid.
 5. **Drag across the target time cells.** The draggable elements are `span[data-time-cell]` (~22px tall) — NOT the outer 68px `.h-[68px]` container. Map time→x from the hour grid: `x = trackX + (hour - 8) / 14 * trackW` (axis is 08:00→22:00); use the cell's own bounding-box center-y for the drag (the old `rowY + 33` offset is approximate and layout-dependent). **Before dragging, scroll the target room row into view (`<nameEl>.scrollIntoView({block:'center'})`) and re-read the cell's `getBoundingClientRect()` immediately — the infinite-scroll grid re-scrolls between your earlier measurement and this action, so a stale y lands off-screen and the drag produces no popover.** Confirm `elementFromPoint(startX, startY)` is the `data-time-cell` (or its descendant); if it returns null or the wrong element, the row scrolled out of the layout viewport. Then `drag startX startY endX endY` spanning the wanted slots. Easiest: `node scripts/room.js drag <room> <start> <end>` (§2) does scroll + re-measure + pre-check + drag atomically.
 6. **Confirm (step 1):** a `.ant-popover` shows `<room> <date> <time>  取 消  确 定`. Click `确 定`.
-7. **Confirm (step 2):** a detail form appears with `立即预定`. Click `立即预定`.
+7. **Confirm (step 2):** a detail form appears with `立即预定`. The modal shows the full address + capacity (e.g. `北京市-蚂蚁T空间-东塔-14F | 6人`) — a good last sanity check on room/floor/capacity before submitting. Click `立即预定`.
 8. **Verify success:** an `.ant-message`/modal shows `会议室预定成功`. Click `完 成`.
 9. **Verify in 我的预定:** `navigate` to `/reserve/mine/meeting` and confirm the row `<room> 未开始 <date> <start>-<end>`.
 
@@ -80,9 +82,10 @@ node scripts/cdp.js vp 1920 1080   # Emulation.setDeviceMetricsOverride; re-meas
 The grid draws booked blocks per room. Clicking a **booked** cell pops a tooltip like `鸣儿(549832) 18:30-20:30`; **dragging a booked area produces no popover**. To find a free room, read the booked blocks' time ranges from the DOM, or simply attempt the drag and require the popover to appear. Two adjacent bookings in the same room auto-merge (20:00-21:00 + 21:00-21:30 → one 20:00-21:30 row).
 
 Reading the grid from the DOM (verified 2026-12-02 on 15F):
-- Each room row is `div[class*=h-[68px]]`; its timeline strip holds 28 `span[data-time-cell]` (30-min cells, 08:00→22:00).
+- Each room row is `div[class*="h-[68px]"]` (NOTE: the `*=` value must be QUOTED — `div[class*=h-[68px]]` is not a valid CSS selector and throws a SyntaxError in `querySelectorAll`); its timeline strip holds 28 `span[data-time-cell]` (30-min cells, 08:00→22:00).
 - Booked / not-opened blocks are extra `div.absolute` children at the end of the row with inline `left: Xpx; right: Ypx` (white bg). Time mapping: `start = 8 + left/trackW*14`, `end = 22 - right/trackW*14` (trackW = strip width). A block with `left:-1px; right:1px` covers the whole row = room not open yet (试运营, opens at a stated time). A `left:-1px` block with a LARGE `right` (e.g. `right:494px`) is just a normal booking that starts at 08:00 — so detect "not open" by whole-row width (`trackW-left-right ≈ trackW`), not by the sign of `left`.
-- Room names live in a separate left column; match them to rows by y (name y ≈ row y − 32). The list is infinite-scroll — names below the viewport are not rendered until scrolled, so scroll or match by row index order. To read a specific room's timeline + booked blocks, climb from the room-name element to its nearest ancestor that actually contains `span[data-time-cell]` and read THAT ancestor's `div.absolute` blocks — more robust than y-matching or the `div[class*=h-[68px]]` selector, which can match the outer list wrapper instead of the room's own row.
+- Room names live in a separate left column; match them to rows by y (name y ≈ row y − 32). The list is infinite-scroll — names below the viewport are not rendered until scrolled, so scroll or match by row index order. To read a specific room's timeline + booked blocks, climb from the room-name element to its nearest ancestor that actually contains `span[data-time-cell]` and read THAT ancestor's `div.absolute` blocks — more robust than y-matching or the `div[class*="h-[68px]"]` selector, which can match the outer list wrapper instead of the room's own row.
+- **Capacity / trial-open labels:** the left-column label for a room is `<name>\n[明天 HH:MM 开放\n]<N>人 | <devices>` (e.g. `1403 西湖\n6人 | 视频 / 电视`). Find label elements with a regex like `/^\d{4}\s/` on innerText (skip elements with many children). The optional `明天 HH:MM 开放` line marks a 试运营 room that only opens at that time — its grid row shows a whole-row not-open block; prefer rooms WITHOUT that label, especially when a capacity filter (e.g. 6人) matters.
 
 ## Pitfalls (踩坑)
 
@@ -93,7 +96,7 @@ Reading the grid from the DOM (verified 2026-12-02 on 15F):
 - **Headless vs headed coordinates differ:** element x/y differ across window sizes and modes → always re-measure at runtime; never hardcode positions.
 - **Stale coordinates after scroll:** the room list is infinite-scroll and re-scrolls on its own (after a floor/date change, or as more rooms render), so a `getBoundingClientRect()` you read earlier is invalid by the time you act → the drag/click lands off-screen and produces no popover. Always `scrollIntoView` the target row and re-measure immediately before the action. Diagnostic: `elementFromPoint(x,y)` returning null (or a non-target element) means that point is outside the layout viewport — the row scrolled out; scroll it back in and re-measure.
 - **Slow: don't probe one query per call** — each `cdp.js` invocation is a fresh process + WebSocket round-trip (hundreds of ms). Combine independent DOM reads into a single `eval` that returns one JSON blob, instead of many tiny calls.
-- **Trial rooms (【试运营】):** some rooms aren't bookable until a stated opening time; `立即预定` fails silently with that notice — pick another room/time.
+- **Trial rooms (【试运营】):** some rooms aren't bookable until a stated opening time (label shows `明天 HH:MM 开放`; grid row shows a whole-row not-open block); `立即预定` fails silently with that notice — pick another room/time.
 - **`pkill -f <pattern>` kills the launching shell** whenever the pattern appears in the shell's own command line (e.g. `pkill -f chrome` or `pkill -f 'remote-debugging-port=9666'`) → kill by `comm` instead:
   ```sh
   for p in /proc/[0-9]*; do [ "$(cat $p/comm 2>/dev/null)" = "chrome" ] && kill -9 ${p#/proc/}; done
@@ -101,7 +104,7 @@ Reading the grid from the DOM (verified 2026-12-02 on 15F):
   Note: `kill $p/pid` does NOT work — it passes the path `/proc/N/pid` instead of the numeric pid.
 - **Child Chrome dies with the shell** → use `setsid ... & disown`.
 - **Date resets to 今天 on reload** → re-select after any navigation.
-- **`rm -rf` may be sandbox-blocked** → use fresh timestamped dirs.
+- **`rm -rf` may be sandbox-blocked or rejected outright** ("rm -f style commands are not permitted") → use fresh timestamped dirs; if cleanup is refused, just leave the dir in /tmp (harmless).
 
 ## Cleanup / cancel
 

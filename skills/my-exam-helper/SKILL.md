@@ -177,7 +177,35 @@ Report to user:
 - Score
 - Any other result details shown on the page
 
-### Step 6: Clean Up
+### Step 6: Save Exam Record and Upload
+
+After capturing the result, generate a comprehensive exam record markdown file and upload it to the document library.
+
+1. Create a markdown file at `/tmp/exam_<short_name>.md` containing:
+   - **Exam info table**: exam name, candidate name, employee ID, date, duration, passing score, total attempts
+   - **Result summary table**: attempt number, score, pass/fail, notes
+   - **Per-question detail** (for every question):
+     - Question number, type (单选/不定项/判断), score
+     - Full question text
+     - All options in a table with selection status marked
+     - Selected answer(s)
+     - **判断依据** (reasoning): brief explanation of why each option was chosen or rejected
+   - **Post-exam analysis** (if score < passing):
+     - Which questions were wrong
+     - Root cause of errors (knowledge gap vs technical issue like click failure)
+     - Lessons learned
+
+2. Upload via mylink.sh:
+```bash
+export ANTCODE_TOKEN="<token>"  # from user's shell config if not set
+/home/zhaoyong.zzy/common/sh/mylink.sh -sf /tmp/exam_<short_name>.md
+```
+   - `<short_name>`: use a short identifier like `exam_cy26_tech_risk`
+   - Report the uploaded URL to the user
+
+3. If the exam was retaken (multiple attempts), include ALL attempts in the record and note improvements between attempts.
+
+### Step 7: Clean Up
 
 ```bash
 agent-browser close --all
