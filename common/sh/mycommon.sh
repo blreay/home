@@ -359,7 +359,10 @@ function main {
     #DBG "\$@=$@"
     DBG "\$@=${init_arg2:+-${init_arg2}} $@"
     ############################################
-    my_entry ${init_arg2:+-${init_arg2}} $@
+    ## "$@" not bare $@: on standard bash the two are identical (each parameter is a
+    ## separate field, no re-splitting), but this machine's bash build re-splits bare
+    ## $@, which would break multi-word arguments like -c "echo AAABBB"
+    my_entry ${init_arg2:+-${init_arg2}} "$@"
     ############################################
 
     return $?

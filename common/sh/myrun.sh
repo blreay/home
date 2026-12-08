@@ -46,10 +46,8 @@ function my_entry {
         esac
     done
 
-    ## The framework main() forwards args with an unquoted $@, and this bash build
-    ## re-splits such words, so -c "echo AAABBB" arrives as -c echo + AAABBB.
-    ## Rejoin every leftover word (from getopts on) into the -c command. This also
-    ## allows the unquoted form: myrun.sh -m vm04 -c echo AAABBB
+    ## Rejoin leftover words (from getopts on) into the -c command, so the unquoted
+    ## form works too: myrun.sh -m vm04 -c echo AAABBB  (same as -c "echo AAABBB")
     if [[ ${OPTIND} -le ${#} ]]; then
         typeset -a rest=("${@:OPTIND}")
         [[ ${#rest[@]} -gt 0 ]] && {
