@@ -81,6 +81,7 @@ node scripts/cdp.js vp 1920 1080   # Emulation.setDeviceMetricsOverride; re-meas
 7. **Confirm (step 2):** a detail form appears with `立即预定`. The modal shows the full address + capacity (e.g. `北京市-蚂蚁T空间-东塔-14F | 6人`) — a good last sanity check on room/floor/capacity before submitting. Click `立即预定`.
 8. **Verify success:** an `.ant-message`/modal shows `会议室预定成功`. Click `完 成`.
 9. **Verify in 我的预定:** `navigate` to `/reserve/mine/meeting` and confirm the row `<room> 未开始 <date> <start>-<end>`.
+10. **Always end a successful booking by reporting the user's full reservation list** (standing requirement): from the `/reserve/mine/meeting` page already loaded in step 9, read `document.body.innerText` and list EVERY row on page 1, ordered by time relative to now — upcoming (未开始/进行中) sorted ascending by date+start time (soonest first), then recent 已结束 entries (newest first). Entry format: `- <room> <name> · <MM-DD 周X> <start>-<end> · <塔><floor> · <N>人 · <devices>`; explicitly mark the entry just booked. Never truncate or omit entries — this is the user's weekly overview.
 
 ## Availability
 
