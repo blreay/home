@@ -1,6 +1,6 @@
 ---
 name: ant-book-meeting-room
-description: Book / check / cancel Ant meeting rooms (会议室) on the 空间资源预定 platform (meeting-dmt.antgroup-inc.cn) by driving headless Chrome over CDP. Use when the user asks to 预定/预订/订/约/取消 会议室, 会议室预约, check room availability, or book a meeting room for a floor/time.
+description: Book / check / cancel / change-time Ant meeting rooms (会议室) on the 空间资源预定 platform (meeting-dmt.antgroup-inc.cn) by driving headless Chrome over CDP. Use when the user asks to 预定/预订/订/约/取消/改时间/调整时间 会议室, 会议室预约, check room availability, or book a meeting room for a floor/time.
 ---
 
 # ant-book-meeting-room
@@ -93,6 +93,16 @@ Reading the grid from the DOM (verified 2026-12-02 on 15F):
 - Room names live in a separate left column; match them to rows by y (name y ≈ row y − 32). The list is infinite-scroll — names below the viewport are not rendered until scrolled, so scroll or match by row index order. To read a specific room's timeline + booked blocks, climb from the room-name element to its nearest ancestor that actually contains `span[data-time-cell]` and read THAT ancestor's `div.absolute` blocks — more robust than y-matching or the `div[class*="h-[68px]"]` selector, which can match the outer list wrapper instead of the room's own row.
 - **Capacity / trial-open labels:** the left-column label for a room is `<name>\n[明天 HH:MM 开放\n]<N>人 | <devices>` (e.g. `1403 西湖\n6人 | 视频 / 电视`). Find label elements with a regex like `/^\d{4}\s/` on innerText (skip elements with many children). The optional `明天 HH:MM 开放` line marks a 试运营 room that only opens at that time — its grid row shows a whole-row not-open block; prefer rooms WITHOUT that label, especially when a capacity filter (e.g. 6人) matters.
 
+## 4. Change time (修改时间) of an existing reservation
+
+Use when the user asks to 改时间 / 调整时间 / 改成X点开始 of a booking already in 我的预定.
+
+1. On `/reserve/mine/meeting`, locate the target row: find the small `div` whose innerText starts with the date (e.g. `2026-12-11`), walk UP its ancestors until one also contains `修改时间`, `scrollIntoView({block:'center'})`, then click that row's `修改时间` button (re-measure its rect at runtime — page scroll position changes between calls).
+2. The modal (title `修改时间`) shows `亲，今天仅可修改一次哦` (for a same-day booking: ONE modification only) + `预定时间：<date> <start>-<end> UTC+8` + a 24h slider: a `div.relative.flex.h-6` track (24px tall) at the TOP of a 68px container, holding 50 `span[data-time-cell]` segments (~16-17px each; 48 logical 30-min cells). Segment i (0-based) covers `[i/2, (i+1)/2]` hours — verified: the current booking 16:00-18:30 renders as the white block over segments 32-36.
+3. The slider is a **brush selection, not an edge drag**: `mousedown` on the NEW start cell → `mousemove` → `mouseup` on the NEW end cell (a complete fresh range). The top `预定时间` text does NOT update live — never trust it. Selected cells highlight light blue `rgb(229,241,254)` (track bg `rgb(234,239,245)`; the existing booking is white).
+4. **Before clicking 确 定, verify the selection** by reading React state: from the track element's fiber, walk `.return` up to the function component whose props include `timeCellUnit:"30"` (minified name, e.g. `$`); its hooks contain `{phase, visible, left, right}` and `{startIndex, endIndex, startTime, endTime}` (ms epoch). Confirm `startTime`/`endTime` equal the requested times (e.g. dateEpoch + 16.5h / + 18.5h). The mousedown on the track dynamically registers `mousemove`/`mouseup` on `document.documentElement`. Also note `props.disabledTimes` = the complement of the current booking (e.g. `[00:00-16:00, 18:30-24:00]` for a 16:00-18:30 booking) — a same-day change can only fit INSIDE the original window (shrink / shift-start within it).
+5. Click `确 定` → `.ant-message` shows `预定时间已修改`. Re-read the `/reserve/mine/meeting` row and confirm it now shows the new range.
+
 ## Pitfalls (踩坑)
 
 - **Two-step confirm:** `确 定` only opens the detail form; `立即预定` is the real submit. Stopping at `确 定` books nothing.
@@ -117,6 +127,8 @@ Reading the grid from the DOM (verified 2026-12-02 on 15F):
 - **Date resets to 今天 on reload** → re-select after any navigation.
 - **`rm -rf` / `rm -f` may be rejected outright** ("rm -f style commands are not permitted") → prefer `mv` to move things aside; when real deletion is needed (e.g. old profile copies in /tmp), use python3 `shutil.rmtree` with an explicit path list.
 
+- **修改时间 text is not live:** the `预定时间` label in the 修改时间 modal does NOT update while dragging, so a drag that appears to do nothing by text may have selected (or may genuinely have missed). Verify via the React state `{startIndex,endIndex,startTime,endTime}` (component owning the `div.relative.flex.h-6` track, see §4) and/or the light-blue highlight pixels BEFORE confirming — `今天仅可修改一次` makes a wrong commit unrecoverable.
+- **修改时间 brush, not edge drag:** the slider selects a brand-new range — start the drag on the new start cell and end it on the new end cell. Dragging inside the existing white block or grabbing an edge does not produce the intended change.
 ## Cleanup / cancel
 
 Kill Chrome by `comm` + meeting-profile cmdline filter (see pkill pitfall — do NOT kill other agents' Chrome); there is no temp dir to remove — the persistent profile stays put and the next launch clears its stale locks. To cancel: `/reserve/mine/meeting` → click `释 放` on the row → confirm.
