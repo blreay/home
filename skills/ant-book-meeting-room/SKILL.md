@@ -1,6 +1,6 @@
 ---
 name: ant-book-meeting-room
-description: Book / check / cancel / change-time Ant meeting rooms (会议室) on the 空间资源预定 platform (meeting-dmt.antgroup-inc.cn) by driving headless Chrome over CDP. Use when the user asks to 预定/预订/订/约/取消/改时间/调整时间 会议室, 会议室预约, check room availability, or book a meeting room for a floor/time.
+description: Book / check / cancel / change-time Ant meeting rooms (会议室) and query cancellation/violation stats on the 空间资源预定 platform (meeting-dmt.antgroup-inc.cn) by driving headless Chrome over CDP. Use when the user asks to 预定/预订/订/约/取消/改时间/调整时间 会议室, 会议室预约, check room availability, book a meeting room for a floor/time, or 查询取消次数/预定限制/违规统计.
 ---
 
 # ant-book-meeting-room
@@ -103,6 +103,40 @@ Use when the user asks to 改时间 / 调整时间 / 改成X点开始 of a booki
 4. **Before clicking 确 定, verify the selection** by reading React state: from the track element's fiber, walk `.return` up to the function component whose props include `timeCellUnit:"30"` (minified name, e.g. `$`); its hooks contain `{phase, visible, left, right}` and `{startIndex, endIndex, startTime, endTime}` (ms epoch). Confirm `startTime`/`endTime` equal the requested times (e.g. dateEpoch + 16.5h / + 18.5h). The mousedown on the track dynamically registers `mousemove`/`mouseup` on `document.documentElement`. Also note `props.disabledTimes` = the complement of the current booking (e.g. `[00:00-16:00, 18:30-24:00]` for a 16:00-18:30 booking) — a same-day change can only fit INSIDE the original window (shrink / shift-start within it).
 5. Click `确 定` → `.ant-message` shows `预定时间已修改`. Re-read the `/reserve/mine/meeting` row and confirm it now shows the new range.
 
+## 5. Query cancellation stats / violation status (取消次数, 预定限制)
+
+When the user asks how many times they cancelled this month or whether they are booking-restricted, query the platform API directly — do NOT hunt for it in the UI (the warning modal only shows once per session/day and is unreliable).
+
+All APIs live on the gateway `https://webgw-internet.antgroup-inc.cn/dcspacereserve/api/...` and are POST + JSON body with these headers (verified 2026-12-22):
+```
+x-webgw-appId: 180020010001247574
+x-webgw-version: 2.0
+Content-Type: application/json
+Accept: application/json, text/plain, */*
+```
+plus query param `?ctoken=<ctoken cookie value>` and `credentials: "include"`. Must be called from the page context (logged-in SSO session) — a raw curl without the session cookie fails. Get the ctoken via `document.cookie.match(/ctoken=([^;]+)/)`.
+
+The authoritative cancellation/violation endpoint is `violation/ruleViolation.json` (body `{}`). Run it with `cdp.js eval` as an immediately-invoked async IIFE:
+```js
+(async () => {
+  const ctoken = (document.cookie.match(/ctoken=([^;]+)/)||[])[1] || "";
+  const r = await fetch("https://webgw-internet.antgroup-inc.cn/dcspacereserve/api/violation/ruleViolation.json?ctoken=" + ctoken, {
+    method: "POST",
+    headers: { "x-webgw-appId":"180020010001247574", "x-webgw-version":"2.0", "Content-Type":"application/json", "Accept":"application/json, text/plain, */*" },
+    credentials: "include", body: "{}"
+  });
+  return JSON.stringify((await r.json()).data);
+})()
+```
+Response fields (current-month scope):
+- `beforeStartReleaseCount` — 会前取消次数: the count shown in the platform notification AND the counter for the "10th 会前取消 → 7-day booking ban" rule. This is the number to report as "取消了几次".
+- `releaseCount` — total releases this month (includes releases that do NOT count as 会前取消).
+- `releaseForbidStartTime` / `releaseForbidEndTime` — booking-ban window; `0`/`0` = not currently restricted.
+- `releaseInfo` — the most recent release's details (`resName`, `applyDate`, `startTime`/`endTime`, `originalStartTime`, `status` = `CANCEL`, `meetingStatus` e.g. `ADVENT_RELEASE`).
+
+Other useful endpoints (same call pattern, POST + ctoken + headers):
+- `apply/applyList.json` body `{"pageNum":1,"pageSize":N,"resourceType":"MEETING"}` — all booking applications; the array is in `data.data`, total in `data.total`; each item has `status` (`PASS`/`CANCEL`), `meetingStatus`, `resName`, `startTime`/`endTime`, `applyDate`, `gmtCreate`. Note: recent pages are dominated by `PASS`, so counting historical cancellations by status requires paging far back — prefer `ruleViolation.json` for the month count.
+
 ## Pitfalls (踩坑)
 
 - **Two-step confirm:** `确 定` only opens the detail form; `立即预定` is the real submit. Stopping at `确 定` books nothing.
@@ -129,6 +163,8 @@ Use when the user asks to 改时间 / 调整时间 / 改成X点开始 of a booki
 
 - **修改时间 text is not live:** the `预定时间` label in the 修改时间 modal does NOT update while dragging, so a drag that appears to do nothing by text may have selected (or may genuinely have missed). Verify via the React state `{startIndex,endIndex,startTime,endTime}` (component owning the `div.relative.flex.h-6` track, see §4) and/or the light-blue highlight pixels BEFORE confirming — `今天仅可修改一次` makes a wrong commit unrecoverable.
 - **修改时间 brush, not edge drag:** the slider selects a brand-new range — start the drag on the new start cell and end it on the new end cell. Dragging inside the existing white block or grabbing an edge does not produce the intended change.
+- **`cdp.js eval` does not await a bare `async () => {...}`** — it returns the function object (stringifies to `{}`), not the promise. Always write an immediately-invoked async IIFE `(async () => { ... })()` so `awaitPromise` can resolve the result.
+- **Cancelling / querying stats: prefer the gateway API over the UI.** The cancellation-count warning modal (`/violation/ruleViolation.json`) is the only authoritative source and shows only once per session/day; `我的预定` has no 已取消 filter. Call `violation/ruleViolation.json` directly (see §5) for the month count and restriction status.
 ## Cleanup / cancel
 
 Kill Chrome by `comm` + meeting-profile cmdline filter (see pkill pitfall — do NOT kill other agents' Chrome); there is no temp dir to remove — the persistent profile stays put and the next launch clears its stale locks. To cancel: `/reserve/mine/meeting` → click `释 放` on the row → confirm.
