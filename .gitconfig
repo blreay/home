@@ -47,5 +47,4 @@
 	insteadOf = https://github.com/
 [url "https://gitlab.alibaba-inc.com/"]
 	insteadOf = git@gitlab.alibaba-inc.com:
-	insteadOf = https://code.alibaba-inc.com/
 	insteadOf = git@code.alibaba-inc.com:
